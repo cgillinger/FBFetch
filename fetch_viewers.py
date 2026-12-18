@@ -449,6 +449,10 @@ def fetch_fb_page_metric(api_version, page, metric, period, since, until, token=
     return (total if got else None), None
 
 
+# Metas sidstatistik räknar dygn i Stillahavstid (midnatt Los Angeles ≈ 09:00 svensk tid).
+# Skrivs i varje FB-rad så att filen själv visar hur Period_start/Period_end ska läsas.
+FB_PERIOD_TZ = "America/Los_Angeles (Meta day)"
+
 FB_EXTRA_FIELDS = ["Media_Views", "Media_Views_Followers", "Media_Views_Non_Followers",
                    "Media_Views_Followers_Pct", "Post_Engagements_Meta", "Reactions_Total",
                    "Reactions_Like", "Reactions_Love", "Reactions_Haha", "Reactions_Wow",
@@ -785,9 +789,9 @@ def _log_run_summary(label, path, ok, skipped):
 
 
 FB_MONTH_FIELDS = ["Page", "Page ID", "Reach", "Period_start", "Period_end",
-                   "Views_Source", "Status", "Comment"] + FB_EXTRA_FIELDS
+                   "Views_Source", "Status", "Comment"] + FB_EXTRA_FIELDS + ["Period_Timezone"]
 FB_WEEK_FIELDS = ["page_id", "page_name", "year", "week", "start_date", "end_date",
-                  "Period_start", "Period_end", "reach", "Views_Source", "status", "comment"] + FB_EXTRA_FIELDS
+                  "Period_start", "Period_end", "reach", "Views_Source", "status", "comment"] + FB_EXTRA_FIELDS + ["Period_Timezone"]
 IG_MONTH_FIELDS = ["ig_username", "ig_name", "fb_page_name", "Reach", "Views", "Followers",
                    "Period_start", "Period_end", "Views_Source", "Status", "Comment"]
 IG_WEEK_FIELDS = ["ig_username", "ig_name", "fb_page_name", "year", "week", "Reach", "Views",
@@ -825,7 +829,7 @@ def run_fb_month(api_version, year, month):
                 "Page": page.name, "Page ID": page.page_id,
                 "Reach": val if val is not None else "",
                 "Period_start": p_start, "Period_end": p_end,
-                "Views_Source": src, "Status": status, "Comment": comment,
+                "Views_Source": src, "Period_Timezone": FB_PERIOD_TZ, "Status": status, "Comment": comment,
                 **extras,
             })
             if err:
@@ -839,7 +843,7 @@ def run_fb_month(api_version, year, month):
             _safe_write(writer, {
                 "Page": page.name, "Page ID": page.page_id,
                 "Period_start": p_start, "Period_end": p_end,
-                "Views_Source": src, "Status": "SKIPPED", "Comment": str(e)[:200],
+                "Views_Source": src, "Period_Timezone": FB_PERIOD_TZ, "Status": "SKIPPED", "Comment": str(e)[:200],
             })
     writer.close()
     _log_run_summary("FB månad", path, ok, skipped)
@@ -870,7 +874,7 @@ def run_fb_week(api_version, iso_year, iso_week):
                 "start_date": monday.isoformat(), "end_date": sunday.isoformat(),
                 "Period_start": monday.isoformat(), "Period_end": sunday.isoformat(),
                 "reach": val if val is not None else "",
-                "Views_Source": src, "status": status, "comment": comment,
+                "Views_Source": src, "Period_Timezone": FB_PERIOD_TZ, "status": status, "comment": comment,
                 **extras,
             })
             if err:
@@ -886,7 +890,7 @@ def run_fb_week(api_version, iso_year, iso_week):
                 "year": iso_year, "week": iso_week,
                 "start_date": monday.isoformat(), "end_date": sunday.isoformat(),
                 "Period_start": monday.isoformat(), "Period_end": sunday.isoformat(),
-                "reach": "", "Views_Source": src, "status": "SKIPPED", "comment": str(e)[:200],
+                "reach": "", "Views_Source": src, "Period_Timezone": FB_PERIOD_TZ, "status": "SKIPPED", "comment": str(e)[:200],
             })
     writer.close()
     _log_run_summary("FB vecka", path, ok, skipped)
