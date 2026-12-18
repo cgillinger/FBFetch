@@ -4,8 +4,8 @@
 fetch_posts.py — en CSV-rad per Facebook-inlägg publicerat under en kalendermånad,
 med nedskalade bilder (ingen video) för utvalda sidor.
 
-Körs lämpligen den 8:e varje månad, så att inlägg från månadens sista dagar hunnit
-få minst sju dagars livslängd. Alla värden är livstidsvärden vid Read_At.
+Körs lämpligen den 4:e varje månad, så att inlägg från månadens sista dagar hunnit
+få minst tre dygns livslängd. Alla värden är livstidsvärden vid Read_At.
 
 Återanvänder config, api_get, list_fb_pages och AppendCsv från fetch_viewers.py.
 
