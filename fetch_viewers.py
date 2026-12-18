@@ -322,10 +322,13 @@ def list_ig_accounts(api_version):
 # ---------------------------------------------------------------------------
 def month_bounds_calendar(year, month):
     """Riktiga kalendermånadsgränser (FB). Returnerar (since_str, until_str, p_start, p_end)."""
+    # Graph API's `until` is exclusive: pass the first day of the next month so the
+    # last calendar day is included. p_end (label) stays the last day of the month.
     last = monthrange(year, month)[1]
     start = f"{year}-{month:02d}-01"
     end = f"{year}-{month:02d}-{last:02d}"
-    return start, end, start, end
+    until = (date(year, month, last) + timedelta(days=1)).isoformat()
+    return start, until, start, end
 
 
 def month_bounds_ig_30day(year, month):
@@ -846,6 +849,7 @@ def run_fb_month(api_version, year, month):
 def run_fb_week(api_version, iso_year, iso_week):
     pages = list_fb_pages(api_version)
     monday, sunday = iso_week_bounds(iso_year, iso_week)
+    week_until = (sunday + timedelta(days=1)).isoformat()  # `until` is exclusive → include Sunday
     src = viewers_source_tag(FB_VIEWERS_METRIC, api_version)
     path = os.path.join(out_dir("facebook", "week", monday.year, monday.month),
                         f"week_{iso_week:02d}.csv")
@@ -856,10 +860,10 @@ def run_fb_week(api_version, iso_year, iso_week):
     for i, page in enumerate(pages, 1):
         try:
             val, err = fetch_fb_page_metric(api_version, page, FB_VIEWERS_METRIC, FB_WEEK_PERIOD,
-                                            monday.isoformat(), sunday.isoformat())
+                                            monday.isoformat(), week_until)
             status = "OK" if err is None else "ERROR"
             extras, comment = _extra_row(api_version, page, FB_WEEK_PERIOD,
-                                         monday.isoformat(), sunday.isoformat(), err or "")
+                                         monday.isoformat(), week_until, err or "")
             writer.write({
                 "page_id": page.page_id, "page_name": page.name,
                 "year": iso_year, "week": iso_week,

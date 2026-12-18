@@ -210,6 +210,8 @@ CSV:erna innehåller `Period_start`/`Period_end` samt en `Views_Source`-kolumn (
 
 **Extrakolumner för Facebook (sidnivå, efter de ordinarie kolumnerna):** FB-CSV:erna (månad och vecka) har ytterligare kolumner med samma namn i båda. De hämtas med `period=total_over_range` och exakt samma `since`/`until` som Reach-anropet (ca 2 extra anrop per sida). Misslyckas ett extraanrop lämnas kolumnerna tomma och `Comment`/`comment` får en notering `extra: <fel>`; Reach och Status påverkas inte. Instagram är oförändrat.
 
+**Periodgränser (Facebook):** Graph API:s `until` är exklusiv. Månad skickar därför `until` = första dagen i nästa månad och vecka `until` = måndagen efter, så att sista dagen (söndagen) kommer med. `Period_end` visar fortfarande periodens sista dag. Filer skrivna före denna ändring saknar periodens sista dag (vecka ca −10 %, månad ca −2 % totalt).
+
 | Kolumn | Meta-mått |
 |--------|-----------|
 | `Media_Views` | `page_media_view` |
