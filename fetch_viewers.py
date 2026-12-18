@@ -530,7 +530,10 @@ def fetch_fb_page_extras(api_version, page, period, since, until, token=None):
 
 def _extra_row(api_version, page, period, since, until, comment):
     """Returnerar (extra-kolumner, ny kommentar). Kommentaren får 'extra: ...' vid fel."""
-    extras, errs = fetch_fb_page_extras(api_version, page, period, since, until)
+    try:
+        extras, errs = fetch_fb_page_extras(api_version, page, period, since, until)
+    except Exception as e:  # extra columns must never turn an OK Reach row into SKIPPED
+        extras, errs = {}, [f"exception: {e}"[:120]]
     if errs:
         note = "extra: " + "; ".join(errs)
         comment = f"{comment}; {note}" if comment else note
