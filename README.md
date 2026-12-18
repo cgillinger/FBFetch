@@ -72,6 +72,7 @@ De gamla skripten finns i git-historiken under taggen [`pre-viewers-cleanup`](..
 - Python 3.8+
 - `requests` (alla skript)
 - `pandas` + `openpyxl` (endast `fetch_instagram_posts.py` och `demographics.py`)
+- `Pillow` (endast `fetch_posts.py`, för bildnedskalning; behövs inte med `--no-images`)
 
 ```bash
 pip install -r requirements.txt
@@ -254,7 +255,7 @@ Facebook/posts/2026/FB_posts_2026_11.csv
 Facebook/posts/2026/images/2026_11/<PostID>_<n>.webp
 ```
 
-**Bilder:** ingen video (varken filer eller förhandsbilder för videoinlägg). Foto = bilden, album = varje delbild (ej video), länkinlägg = förhandsbilden. Längsta sidan skalas till 512 px (aldrig uppskalning), WebP kvalitet 75, ca 18 kB i snitt, ca 145 MB per månad för alla sidor. Befintliga filer hoppas över (omkörning är säker). `Image_Files` är `;`-separerade sökvägar relativt `Facebook/posts/<år>/`.
+**Bilder:** ingen video (varken filer eller förhandsbilder för videoinlägg). Foto = bilden, album = varje delbild (ej video), länkinlägg = förhandsbilden. Längsta sidan skalas till 512 px (aldrig uppskalning), WebP kvalitet 75, ca 23 kB per bild. November 2026 (de 26 sidorna nedan): 4 656 bilder, 108 MB. Hela körningen (68 sidor, ca 7 000 inlägg) tog ca 50 minuter. Befintliga filer hoppas över (omkörning är säker). `Image_Files` är `;`-separerade sökvägar relativt `Facebook/posts/<år>/`.
 
 **Bilder hämtas bara för 26 sidor** (de 25 lokala kanalkontona + Ekot), låsta på sid-ID i `IMAGE_PAGE_IDS` i `fetch_posts.py`. Övriga sidor får rader men tom `Image_Files`.
 - P4 Blekinge 278437710183
@@ -320,11 +321,14 @@ Facebook/posts/2026/images/2026_11/<PostID>_<n>.webp
 
 Utdatastrukturen för `fetch_viewers.py` visas under [Användning](#användning). Varje CSV innehåller `Period_start`/`Period_end` samt `Views_Source` — läs alltid periodkolumnerna, aldrig filnamnsetiketten.
 
+`fetch_posts.py` skriver till `Facebook/posts/<år>/FB_posts_<år>_<mm>.csv` och bilderna till `Facebook/posts/<år>/images/<år>_<mm>/` (se [Inlägg](#inlägg--fetch_postspy)).
+
 ### Loggfiler
 
 ```
 logs/
-└── fetch_viewers_2026-07-06_08-30-00.log
+├── fetch_viewers_2026-07-06_08-30-00.log
+└── posts_2026-12-04_07-15-00.log
 ```
 
 ---
@@ -365,8 +369,11 @@ crontab -e
 # Kör varje måndag kl 06:00 — hämtar föregående vecka automatiskt (FB + IG)
 0 6 * * 1 cd /opt/fbfetch && python fetch_viewers.py --facebook --instagram --week >> logs/cron.log 2>&1
 
-# Månadsvis den 2:a kl 07:00 — föregående månad
-0 7 2 * * cd /opt/fbfetch && python fetch_viewers.py --facebook --instagram --month >> logs/cron.log 2>&1
+# Månadsvis den 1:a kl 07:15 — föregående månad
+15 7 1 * * cd /opt/fbfetch && python fetch_viewers.py --facebook --instagram --month >> logs/cron.log 2>&1
+
+# Postark den 4:e kl 07:15 — föregående månads inlägg (minst tre dygns livslängd)
+15 7 4 * * cd /opt/fbfetch && python fetch_posts.py >> logs/cron.log 2>&1
 ```
 
 ### Docker
@@ -376,6 +383,12 @@ docker run --rm \
   -v "$(pwd):/app" -w /app \
   python:3.12-slim \
   sh -c "pip install requests && python fetch_viewers.py --facebook --instagram --week"
+```
+
+Med en egen image (`ENTRYPOINT ["python3","fetch_viewers.py"]`) körs postarket genom att byta entrypoint; imagen behöver då även `Pillow`:
+
+```bash
+docker compose run --rm --build --entrypoint python3 fbfetch fetch_posts.py
 ```
 
 ### Windows — Task Scheduler
