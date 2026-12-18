@@ -5,3 +5,6 @@ pandas>=2.0
 
 # Endast för demographics.py (Excel-export)
 openpyxl>=3.1
+
+# Endast för fetch_posts.py (bildnedskalning)
+Pillow==11.3.0
