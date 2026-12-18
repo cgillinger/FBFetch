@@ -208,6 +208,22 @@ CSV:erna innehåller `Period_start`/`Period_end` samt en `Views_Source`-kolumn (
 
 > **Instagram:** hårt 30-dagarsfönster per månad (Metas gräns). IG-reach är enbart organisk.
 
+**Extrakolumner för Facebook (sidnivå, efter de ordinarie kolumnerna):** FB-CSV:erna (månad och vecka) har ytterligare kolumner med samma namn i båda. De hämtas med `period=total_over_range` och exakt samma `since`/`until` som Reach-anropet (ca 2 extra anrop per sida). Misslyckas ett extraanrop lämnas kolumnerna tomma och `Comment`/`comment` får en notering `extra: <fel>`; Reach och Status påverkas inte. Instagram är oförändrat.
+
+| Kolumn | Meta-mått |
+|--------|-----------|
+| `Media_Views` | `page_media_view` |
+| `Media_Views_Followers`, `Media_Views_Non_Followers` | `page_media_view` med `breakdown=is_from_followers` |
+| `Media_Views_Followers_Pct` | **Beräknad:** följare / (följare + icke-följare), 1 decimal |
+| `Post_Engagements_Meta` | `page_post_engagements` |
+| `Reactions_Total` | **Beräknad:** summan av alla typer i `page_actions_post_reactions_total` |
+| `Reactions_Like/Love/Haha/Wow/Sad/Angry` | `page_actions_post_reactions_total` (sorry = Sad, anger = Angry; saknad typ = 0) |
+| `Followers_End` | `page_follows` (antal vid periodens slut) |
+| `New_Followers`, `Unfollows` | `page_daily_follows_unique`, `page_daily_unfollows_unique` |
+| `Video_Views` | `page_video_views` |
+
+> Uppdelningen följare/icke-följare gäller **visningar** (`Media_Views`), inte unika tittare (`Reach`). `Post_Engagements_Meta` är Metas bredare engagemangsmått och omfattar mer än reaktioner + kommentarer + delningar, t.ex. klick.
+
 ---
 
 ## Utdataformat

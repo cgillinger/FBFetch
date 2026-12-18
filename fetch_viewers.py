@@ -446,6 +446,97 @@ def fetch_fb_page_metric(api_version, page, metric, period, since, until, token=
     return (total if got else None), None
 
 
+FB_EXTRA_FIELDS = ["Media_Views", "Media_Views_Followers", "Media_Views_Non_Followers",
+                   "Media_Views_Followers_Pct", "Post_Engagements_Meta", "Reactions_Total",
+                   "Reactions_Like", "Reactions_Love", "Reactions_Haha", "Reactions_Wow",
+                   "Reactions_Sad", "Reactions_Angry", "Followers_End", "New_Followers",
+                   "Unfollows", "Video_Views"]
+# Ett anrop med flera enkla mått (parsas per name).
+FB_EXTRA_METRICS = {
+    "page_media_view": "Media_Views",
+    "page_post_engagements": "Post_Engagements_Meta",
+    "page_follows": "Followers_End",
+    "page_daily_follows_unique": "New_Followers",
+    "page_daily_unfollows_unique": "Unfollows",
+    "page_video_views": "Video_Views",
+}
+FB_REACTION_KEYS = {"like": "Like", "love": "Love", "haha": "Haha", "wow": "Wow",
+                    "sorry": "Sad", "anger": "Angry"}
+
+
+def _first_value(entry):
+    vals = entry.get("values") or []
+    return vals[0].get("value") if vals else None
+
+
+def fetch_fb_page_extras(api_version, page, period, since, until, token=None):
+    """
+    Extra FB-kolumner på sidnivå (FB_EXTRA_FIELDS). Samma since/until som Reach-anropet.
+    Returnerar (dict med bara de fält som gick att läsa, lista med felmeddelanden).
+    Fel här påverkar aldrig Reach/Status.
+    """
+    base = GRAPH_BASE_TMPL.format(ver=api_version)
+    url = f"{base}/{page.page_id}/insights"
+    tok = token or page.token
+    out, errs = {}, []
+
+    def call(metric, extra=None):
+        params = {"metric": metric, "period": period, "since": since, "until": until,
+                  "access_token": tok}
+        if extra:
+            params.update(extra)
+        try:
+            return api_get(url, params, token=tok).get("data", []), None
+        except ApiError as e:
+            return None, str(e)[:120]
+
+    # 1) Enkla mått i ett anrop + reaktioner (dict-värde) i ett.
+    data, err = call(",".join(list(FB_EXTRA_METRICS) + ["page_actions_post_reactions_total"]))
+    if err:
+        errs.append(err)
+    else:
+        for entry in data:
+            name = entry.get("name")
+            v = _first_value(entry)
+            if name in FB_EXTRA_METRICS and isinstance(v, (int, float)):
+                out[FB_EXTRA_METRICS[name]] = int(v)
+            elif name == "page_actions_post_reactions_total" and isinstance(v, dict):
+                for key, col in FB_REACTION_KEYS.items():
+                    out[f"Reactions_{col}"] = int(v.get(key, 0) or 0)
+                out["Reactions_Total"] = sum(int(x or 0) for x in v.values())
+
+    # 2) Uppdelning följare / icke-följare av visningar.
+    data, err = call("page_media_view", {"breakdown": "is_from_followers"})
+    if err:
+        errs.append(err)
+    elif data:
+        f = nf = None
+        for item in data[0].get("values", []):
+            flag = str(item.get("is_from_followers"))
+            if isinstance(item.get("value"), (int, float)):
+                if flag in ("1", "True", "true"):
+                    f = int(item["value"])
+                elif flag in ("0", "False", "false"):
+                    nf = int(item["value"])
+        if f is not None and nf is not None:
+            out["Media_Views_Followers"] = f
+            out["Media_Views_Non_Followers"] = nf
+            if f + nf > 0:
+                out["Media_Views_Followers_Pct"] = round(100 * f / (f + nf), 1)
+        else:
+            errs.append("breakdown saknar följare/icke-följare")
+    return out, errs
+
+
+def _extra_row(api_version, page, period, since, until, comment):
+    """Returnerar (extra-kolumner, ny kommentar). Kommentaren får 'extra: ...' vid fel."""
+    extras, errs = fetch_fb_page_extras(api_version, page, period, since, until)
+    if errs:
+        note = "extra: " + "; ".join(errs)
+        comment = f"{comment}; {note}" if comment else note
+    return extras, comment
+
+
 def fetch_ig_metric(api_version, ig_id, metric, since_ts, until_ts):
     """Ett IG insights-anrop (metric_type=total_value). Returnerar (värde|None, fel|None)."""
     base = GRAPH_BASE_TMPL.format(ver=api_version)
@@ -688,9 +779,9 @@ def _log_run_summary(label, path, ok, skipped):
 
 
 FB_MONTH_FIELDS = ["Page", "Page ID", "Reach", "Period_start", "Period_end",
-                   "Views_Source", "Status", "Comment"]
+                   "Views_Source", "Status", "Comment"] + FB_EXTRA_FIELDS
 FB_WEEK_FIELDS = ["page_id", "page_name", "year", "week", "start_date", "end_date",
-                  "Period_start", "Period_end", "reach", "Views_Source", "status", "comment"]
+                  "Period_start", "Period_end", "reach", "Views_Source", "status", "comment"] + FB_EXTRA_FIELDS
 IG_MONTH_FIELDS = ["ig_username", "ig_name", "fb_page_name", "Reach", "Views", "Followers",
                    "Period_start", "Period_end", "Views_Source", "Status", "Comment"]
 IG_WEEK_FIELDS = ["ig_username", "ig_name", "fb_page_name", "year", "week", "Reach", "Views",
@@ -723,11 +814,13 @@ def run_fb_month(api_version, year, month):
             status = "OK" if err is None else "API_ERROR"
             if val is not None:
                 total += val
+            extras, comment = _extra_row(api_version, page, FB_MONTH_PERIOD, since, until, err or "")
             writer.write({
                 "Page": page.name, "Page ID": page.page_id,
                 "Reach": val if val is not None else "",
                 "Period_start": p_start, "Period_end": p_end,
-                "Views_Source": src, "Status": status, "Comment": err or "",
+                "Views_Source": src, "Status": status, "Comment": comment,
+                **extras,
             })
             if err:
                 skipped.append((page.name, err))
@@ -762,13 +855,16 @@ def run_fb_week(api_version, iso_year, iso_week):
             val, err = fetch_fb_page_metric(api_version, page, FB_VIEWERS_METRIC, FB_WEEK_PERIOD,
                                             monday.isoformat(), sunday.isoformat())
             status = "OK" if err is None else "ERROR"
+            extras, comment = _extra_row(api_version, page, FB_WEEK_PERIOD,
+                                         monday.isoformat(), sunday.isoformat(), err or "")
             writer.write({
                 "page_id": page.page_id, "page_name": page.name,
                 "year": iso_year, "week": iso_week,
                 "start_date": monday.isoformat(), "end_date": sunday.isoformat(),
                 "Period_start": monday.isoformat(), "Period_end": sunday.isoformat(),
                 "reach": val if val is not None else "",
-                "Views_Source": src, "status": status, "comment": err or "",
+                "Views_Source": src, "status": status, "comment": comment,
+                **extras,
             })
             if err:
                 skipped.append((page.name, err))
