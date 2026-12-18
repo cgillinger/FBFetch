@@ -212,6 +212,8 @@ CSV:erna innehåller `Period_start`/`Period_end` samt en `Views_Source`-kolumn (
 
 **Extrakolumner för Facebook (sidnivå, efter de ordinarie kolumnerna):** FB-CSV:erna (månad och vecka) har ytterligare kolumner med samma namn i båda. De hämtas med `period=total_over_range` och exakt samma `since`/`until` som Reach-anropet (ca 2 extra anrop per sida). Misslyckas ett extraanrop lämnas kolumnerna tomma och `Comment`/`comment` får en notering `extra: <fel>`; Reach och Status påverkas inte. Instagram är oförändrat.
 
+**Tidszon:** sidstatistiken följer Metas dygn, som slår om kl 08:00 UTC (09:00 svensk vintertid) — en "månad" på sidnivå går alltså från den 1:a 09:00 till den 1:a nästa månad 09:00 svensk tid, samma som Business Suite. `fetch_posts.py` avgränsar i stället månaden i Europe/Stockholm, så urvalet vid månadsskiften skiljer sig.
+
 **Periodgränser (Facebook):** Graph API:s `until` är exklusiv. Månad skickar därför `until` = första dagen i nästa månad och vecka `until` = måndagen efter, så att sista dagen (söndagen) kommer med. `Period_end` visar fortfarande periodens sista dag. Filer skrivna före denna ändring saknar periodens sista dag (vecka ca −10 %, månad ca −2 % totalt).
 
 | Kolumn | Meta-mått |
