@@ -43,6 +43,7 @@ FBFetch är en samling Python-skript för att hämta statistik från Facebook-si
 | Skript | Beskrivning |
 |--------|-------------|
 | `fetch_viewers.py` | **⭐ Rekommenderas.** Konsoliderad Viewers/Media-Views för Facebook **+** Instagram, månad **och** vecka. Ersätter de deprekerade reach-skripten. |
+| `fetch_posts.py` | En CSV-rad per Facebook-inlägg och månad (livstidsstatistik) + nedskalade bilder för utvalda sidor |
 | `fetch_facebook_comments.py` | Kommentarer på Facebook-inlägg — **räknare** (aggregerade antal per sida/månad), med `--filter`-grupper (p4lokalt/riks/…) |
 | `fetch_facebook_dms.py` | Direktmeddelanden (DM) från Facebook-sidor |
 | `fetch_instagram_posts.py` | Instagram-inlägg, räckvidd och engagemang |
@@ -225,6 +226,93 @@ CSV:erna innehåller `Period_start`/`Period_end` samt en `Views_Source`-kolumn (
 | `Video_Views` | `page_video_views` |
 
 > Uppdelningen följare/icke-följare gäller **visningar** (`Media_Views`), inte unika tittare (`Reach`). `Post_Engagements_Meta` är Metas bredare engagemangsmått och omfattar mer än reaktioner + kommentarer + delningar, t.ex. klick.
+
+### Inlägg — `fetch_posts.py`
+
+En CSV-rad per Facebook-inlägg som publicerats under en kalendermånad (`created_time`, Stockholmstid), för alla sidor utom Srholder-placeholders. Kräver Graph API **v25.0+** och Pillow.
+
+**Schemaläggning:** kör den **4:e varje månad** (`--year-month` utelämnat = föregående månad), så att inlägg från månadens sista dagar hunnit få minst tre dygns livslängd.
+
+```bash
+python fetch_posts.py                                  # föregående månad
+python fetch_posts.py --year-month 2026-11 --page "P4 Örebro" --output-dir /tmp/test
+```
+
+| Argument | Beskrivning |
+|----------|-------------|
+| `--year-month YYYY-MM` | Målmånad (default senast avslutade) |
+| `--page TEXT` | Bara sidor vars namn innehåller texten (för test) |
+| `--output-dir` | Override av output-rot (default `OUTPUT_ROOT` i `config.py`) |
+| `--no-images` | Hämta inga bilder |
+| `--api-version` | Override av API-version |
+| `--debug` | Debug-loggning |
+
+**Utdata** (CSV i UTF-8 med BOM, varje rad flushas direkt):
+
+```
+Facebook/posts/2026/FB_posts_2026_11.csv
+Facebook/posts/2026/images/2026_11/<PostID>_<n>.webp
+```
+
+**Bilder:** ingen video (varken filer eller förhandsbilder för videoinlägg). Foto = bilden, album = varje delbild (ej video), länkinlägg = förhandsbilden. Längsta sidan skalas till 512 px (aldrig uppskalning), WebP kvalitet 75, ca 18 kB i snitt, ca 145 MB per månad för alla sidor. Befintliga filer hoppas över (omkörning är säker). `Image_Files` är `;`-separerade sökvägar relativt `Facebook/posts/<år>/`.
+
+**Bilder hämtas bara för 26 sidor** (de 25 lokala kanalkontona + Ekot), låsta på sid-ID i `IMAGE_PAGE_IDS` i `fetch_posts.py`. Övriga sidor får rader men tom `Image_Files`.
+- P4 Blekinge 278437710183
+- P4 Dalarna 139233259459139
+- P4 Gotland 366076305584
+- P4 Gävleborg 180274803510
+- P4 Göteborg 203980793528
+- P4 Halland 389256321141398
+- P4 Jämtland 153027428100654
+- P4 Jönköping 164331643514
+- P4 Kalmar 201491826288
+- P4 Kristianstad 73955082738
+- P4 Kronoberg 463634550319238
+- P4 Malmöhus 184974592076
+- P4 Norrbotten 179806478719870
+- P4 Sjuhärad 174123398422
+- P4 Skaraborg 166447863943
+- P4 Stockholm 302044469838727
+- P4 Sörmland 192731292251
+- P4 Uppland 180379287423
+- P4 Värmland 207905565931679
+- P4 Väst 514988961867964
+- P4 Västerbotten 177887812285297
+- P4 Västernorrland 108890557329
+- P4 Västmanland 296637420037
+- P4 Örebro 188449786530
+- P4 Östergötland 49709098596
+- Ekot 193765033970603
+
+**Kolumner** (alla värden är *livstidsvärden vid `Read_At`*; "beräknad" = räknas ut av skriptet):
+
+| Kolumn | Källa | Betydelse |
+|--------|-------|-----------|
+| `Page`, `Page ID` | `me/accounts` | Sidans namn och ID |
+| `Post ID` | `id` | Inläggets ID |
+| `Created` | `created_time` | Publiceringstid, ISO, Europe/Stockholm |
+| `Permalink` | `permalink_url` | Länk till inlägget |
+| `Message` | `message` | Hela texten, radbrytningar bevaras |
+| `Status_Type` | `status_type` | Inläggstyp enligt Meta (t.ex. added_photos) |
+| `Media_Type` | första bilagans `media_type` | photo, album, link, video m.fl. |
+| `Link_URL`, `Link_Title` | bilagans `unshimmed_url`, `title` | Bara när `Media_Type` = link |
+| `Promotion_Status` | `promotion_status` | Om inlägget är/har varit marknadsfört |
+| `Image_Files` | skriptet | Sparade bildfiler (se ovan) |
+| `Media_Views` | `post_media_view` | Antal visningar (ej unika) |
+| `Unique_Viewers` | `post_total_media_view_unique` | Unika personer som sett inlägget |
+| `Media_Views_Followers` / `_Non_Followers` | `post_media_view` med `breakdown=is_from_followers` | Visningar från följare resp. icke-följare |
+| `Media_Views_Followers_Pct` | beräknad | 100 · följare / (följare + icke-följare), 1 decimal |
+| `Clicks` | `post_clicks` | Alla klick |
+| `Clicks_Link`, `Clicks_Photo`, `Clicks_Other` | `post_clicks_by_type` | Länkklick, fotovisningar, övriga klick |
+| `Reactions_Total` | `post_reactions_by_type_total` | Summa av alla reaktionstyper (beräknad som summa) |
+| `Reactions_Like/Love/Haha/Wow/Sad/Angry` | samma | Per typ (`sorry`→Sad, `anger`→Angry; saknad typ = 0) |
+| `Comments` | `comments.filter(stream).summary` | Antal kommentarer inkl. svar |
+| `Shares` | `shares.count` | Antal delningar (saknas = 0) |
+| `Interactions_Calc` | beräknad | Reactions_Total + Comments + Shares |
+| `Read_At` | skriptet | Tidpunkt då värdena lästes (ISO) |
+| `Status`, `Comment` | skriptet | `OK` eller `PARTIAL`; kommentaren anger vad som saknas |
+
+> Reaktioner hämtas från insights, inte från reactions-edgen: edgen räknar för lågt jämfört med Business Suite, insights stämmer. Kommentarer och delningar kan vara något lägre än i Business Suite (orsaken är inte verifierad). Tomma celler = ej tillgängligt, med orsak i `Comment`.
 
 ---
 
